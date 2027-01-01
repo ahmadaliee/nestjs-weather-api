@@ -14,9 +14,23 @@ describe('AppController', () => {
     appController = app.get<AppController>(AppController);
   });
 
-  describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+  it('returns API metadata and endpoint index on GET /', () => {
+    const info = appController.getApiInfo({
+      method: 'GET',
+      path: '/',
+      ip: '127.0.0.1',
+      userAgent: 'vitest',
+      requestedAt: new Date().toISOString(),
     });
+
+    expect(info.status).toBe('ok');
+    expect(info.docs).toBe('/api/docs');
+    expect(info.endpoints.weatherOverview).toContain('/weather/overview');
+  });
+
+  it('returns ok status on GET /health', () => {
+    const health = appController.getHealth();
+    expect(health.status).toBe('ok');
+    expect(typeof health.uptimeSeconds).toBe('number');
   });
 });

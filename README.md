@@ -1,132 +1,181 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Atmosphere — Full-Stack Weather Dashboard (NestJS + React)
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A modern, responsive full-stack weather dashboard built with a modular **NestJS** API backend and a **React + TypeScript + Tailwind CSS** frontend, powered by real-time **Open-Meteo** (Forecast, Geocoding, Air Quality) and **OpenStreetMap Nominatim** reverse geocoding.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+---
 
-## Description
+## Features
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- **Dual Location Selection (Unified Workflow)**
+  - **GPS Detection**: On-demand browser geolocation (`navigator.geolocation.getCurrentPosition`) with full permission/timeout/unavailable error handling and server-side reverse geocoding into city, region, and country.
+  - **City Autocomplete**: Debounced global city search distinguishing same-name cities by region, country code, and coordinates, with keyboard navigation and one-click return to GPS location.
+- **Complete Real-Time Weather & Forecasts**
+  - **Current Weather Hero**: Temperature, feels-like, condition & description, day/night badge, dynamic condition-aware gradients, local time, and today's high/low.
+  - **24-Hour Interactive Forecast**: Recharts area graph with metric switcher (**Temperature**, **Rain %**, **Wind**) plus a 24-hour scrollable strip.
+  - **7-Day Forecast**: Individual daily cards with relative weekly temperature range bars, rain probability & volume, wind & gusts, peak UV, and sunrise/sunset.
+  - **Detailed Atmospheric Metrics**: Wind speed/gusts/compass direction, humidity, sea-level & surface pressure, visibility, cloud cover, and precipitation/rain/snowfall.
+  - **Air Quality & Pollution**: European AQI, US AQI, category badges, spectrum bar, and **PM2.5**, **PM10**, **O₃**, **NO₂**, and **CO** concentrations.
+  - **UV Index & Sun Cycle**: Current & peak UV index, risk category, sunrise, sunset, daylight duration, and live sun progress bar.
+  - **Additional Environmental Metrics**: Dew point, soil temperature (0 cm), soil moisture (0–1 cm), evapotranspiration, and snow depth.
+- **Polished UX**: Light & dark theme toggle (persisted in `localStorage`), loading skeletons, empty states, error banners with retry, and responsive desktop/tablet/mobile layouts.
 
-## Project setup
+---
 
-```bash
-$ npm install
+## Tech Stack
+
+| Layer | Technologies |
+| --- | --- |
+| **Backend** | NestJS 12, TypeScript, `@nestjs/axios`, RxJS, `class-validator`, `class-transformer`, `@nestjs/config`, `@nestjs/swagger`, `@nestjs/cache-manager`, `@nestjs/throttler`, Vitest |
+| **Frontend** | React 19, Vite 6, TypeScript, Tailwind CSS v4, Axios, Recharts, Lucide React |
+| **External APIs** | [Open-Meteo Forecast](https://open-meteo.com/en/docs), [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api), [Open-Meteo Air Quality](https://open-meteo.com/en/docs/air-quality-api), [OSM Nominatim](https://nominatim.org/) |
+
+---
+
+## Architecture & NestJS Request Lifecycle
+
+The NestJS backend follows a clean modular monolith architecture where React communicates exclusively with NestJS (never directly with external weather providers):
+
+```text
+React (Axios) ──► NestJS API (:3000)
+                    ├── 1. Middleware       → LoggerMiddleware (method, URL, ISO timestamp)
+                    ├── 2. Guards           → ThrottlerGuard (rate limiting) + FeatureGateGuard (Reflector metadata)
+                    ├── 3. Interceptor (in) → TransformInterceptor (starts request timer)
+                    ├── 4. Pipes            → ValidationPipe (DTOs) + NormalizeCoordinatesPipe (rounds lat/lon)
+                    ├── 5. Custom Decorator → @ClientMeta() (extracts request context from ExecutionContext)
+                    ├── 6. Controllers      → AppController, GeocodingController, WeatherController, AirQualityController
+                    ├── 7. Services         → CacheManager + HttpService (RxJS) → Open-Meteo / Nominatim
+                    ├── 8. Interceptor (out)→ Wraps responses in { success: true, timestamp, data }
+                    └── 9. Exception Filter → HttpExceptionFilter (HTTP, custom ExternalApiException, Axios errors)
 ```
 
-## Compile and run the project
+### Project Structure
 
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+```text
+weather-api/
+├── src/
+│   ├── common/
+│   │   ├── decorators/       # @ClientMeta(), @FeatureGate()
+│   │   ├── dto/              # CoordinatesQueryDto
+│   │   ├── exceptions/       # ExternalApiException
+│   │   ├── filters/          # HttpExceptionFilter
+│   │   ├── guards/           # FeatureGateGuard
+│   │   ├── interceptors/     # TransformInterceptor
+│   │   ├── middleware/       # LoggerMiddleware
+│   │   └── pipes/            # NormalizeCoordinatesPipe
+│   ├── config/               # Startup environment validation
+│   ├── geocoding/            # /geocoding/search, /geocoding/reverse
+│   ├── air-quality/          # /air-quality
+│   ├── weather/              # /weather/current, /hourly, /forecast, /overview
+│   ├── app.controller.ts     # /, /health
+│   ├── app.module.ts
+│   └── main.ts               # CORS, global pipes/filters/interceptors, Swagger (/api/docs)
+├── client/
+│   └── src/
+│       ├── components/       # Header, Autocomplete, Hero, Recharts Hourly, 7-Day, Details, AQI, UV/Sun
+│       ├── hooks/            # useWeatherDashboard, useGeolocation, useCitySearch, useTheme
+│       ├── pages/            # DashboardPage
+│       ├── services/         # Centralized Axios apiClient & weatherApi
+│       ├── types/            # Shared TypeScript contracts
+│       └── utils/            # Weather code visuals & metric formatters
+└── test/                     # E2E tests (Vitest + Supertest)
 ```
 
-## Run tests
+---
+
+## API Endpoints
+
+Interactive Swagger documentation is available at **`http://localhost:3000/api/docs`**.
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/` | API overview and endpoint index |
+| `GET` | `/health` | Service health check and uptime |
+| `GET` | `/geocoding/search?city=Lahore&limit=6` | City autocomplete suggestions |
+| `GET` | `/geocoding/reverse?latitude=31.5497&longitude=74.3436` | Reverse geocode GPS coordinates |
+| `GET` | `/weather/overview?latitude=...&longitude=...` | Aggregated dashboard payload (current + 24h + 7d + UV/sun + additional metrics + AQI) |
+| `GET` | `/weather/current?latitude=...&longitude=...` | Current weather conditions |
+| `GET` | `/weather/hourly?latitude=...&longitude=...` | Next 24 hours forecast |
+| `GET` | `/weather/forecast?latitude=...&longitude=...` | 7-day daily forecast |
+| `GET` | `/air-quality?latitude=...&longitude=...` | European/US AQI and pollutants |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js 20+ and npm
+
+### 1. Install Dependencies
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm install
+npm run client:install
 ```
 
-## Deployment
+### 2. Configure Environment Variables
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Copy the example environment file (all external APIs used are free and require no API keys):
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+cp .env.example .env
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
+Optional frontend override (only needed when running outside Vite's dev proxy):
 
 ```bash
-$ npx @nestjs/observe link
+cp client/.env.example client/.env
 ```
 
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
+### 3. Run in Development
 
-Or do it by hand:
+Start the NestJS API backend (watch mode on `http://localhost:3000`):
 
 ```bash
-$ npm install @nestjs/observe
+npm run start:dev
 ```
 
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
+In a second terminal, start the React Vite dev server (`http://localhost:5173`):
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+```bash
+npm run client:dev
+```
 
-## Resources
+Open **http://localhost:5173** for the Weather Dashboard and **http://localhost:3000/api/docs** for interactive Swagger documentation.
 
-Check out a few resources that may come in handy when working with NestJS:
+---
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## Available Scripts
 
-## Support
+| Command | Description |
+| --- | --- |
+| `npm run start:dev` | Start NestJS backend in watch mode |
+| `npm run client:dev` | Start React frontend Vite dev server |
+| `npm run build:all` | Build both NestJS backend and React frontend |
+| `npm run lint` | Run type-aware linting (`oxlint`) on backend |
+| `npm test` | Run Vitest unit tests (mocked external APIs) |
+| `npm run test:e2e` | Run NestJS end-to-end tests |
+| `npm run format` | Format backend source and tests with Prettier |
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+---
 
-## Stay in touch
+## Environment Variables
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PORT` | `3000` | NestJS HTTP server port |
+| `CORS_ORIGIN` | `http://localhost:5173,http://localhost:4173` | Allowed frontend origins (comma-separated) |
+| `DISABLED_FEATURES` | `""` | Comma-separated feature gates to disable (`weather`, `geocoding`, `air-quality`) |
+| `CACHE_TTL_MS` | `300000` | Weather & air quality cache TTL in milliseconds (5 minutes) |
+| `THROTTLE_TTL_MS` | `60000` | Rate limiter window in milliseconds |
+| `THROTTLE_LIMIT` | `60` | Max requests per client per window |
+| `OPEN_METEO_FORECAST_URL` | `https://api.open-meteo.com/v1/forecast` | Open-Meteo Forecast endpoint |
+| `OPEN_METEO_GEOCODING_URL` | `https://geocoding-api.open-meteo.com/v1/search` | Open-Meteo Geocoding endpoint |
+| `OPEN_METEO_AIR_QUALITY_URL` | `https://air-quality-api.open-meteo.com/v1/air-quality` | Open-Meteo Air Quality endpoint |
+| `NOMINATIM_REVERSE_URL` | `https://nominatim.openstreetmap.org/reverse` | Nominatim Reverse Geocoding endpoint |
+
+---
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+MIT

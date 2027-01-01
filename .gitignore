@@ -1,10 +1,12 @@
 
 # Dependencies
 /node_modules
+/client/node_modules
 
 # Compiled output
 /dist
 /build
+/client/dist
 
 # TypeScript build cache
 *.tsbuildinfo
@@ -13,6 +15,9 @@
 .env
 .env.*
 !.env.example
+client/.env
+client/.env.*
+!client/.env.example
 
 # Logs
 logs
